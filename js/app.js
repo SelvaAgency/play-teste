@@ -10,7 +10,7 @@
   // Cada tentativa do teste vira uma linha, atualizada por evento:
   //   "inicio" (digitou o e-mail), "resultado" (terminou) e "compra" (clicou para comprar).
   // As competências para o Play seguem pelo link do /compra-trilha/, não por aqui.
-  const LEAD_ENDPOINT = "";
+  const LEAD_ENDPOINT = "https://script.google.com/macros/s/AKfycbxu-ynTkBkXUfbVFUoE2TGXiKFIGR3xIbrevePVgYbKS9YaSZ-MARFzvws3Wm7ke99pFA/exec";
 
   // UTMs da URL de entrada; ficam na sessão para sobreviver a um "refazer o teste"
   const UTM_KEYS = ["utm_source", "utm_campaign", "utm_medium", "utm_term", "utm_content"];
