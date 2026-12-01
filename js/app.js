@@ -5,15 +5,12 @@
   // os CTAs do resultado levam à compra da trilha).
   const FULL_TEST_URL = "https://scaffoldplay.com.br/";
 
-  // Webhook de leads do Play (n8n), o mesmo dos outros formulários. Vazio = não envia nada.
-  // Formato combinado com o Lucas (Play):
-  //   { etapa, competencias?: ["C1", ...], contato: { email, ... }, utms: { utm_source, ... } }
-  // `competencias` = as competências marcadas como "para desenvolver" no resultado;
-  // no n8n elas viram módulos obrigatórios quando a compra é confirmada no WooCommerce.
-  // Se a pessoa acertou tudo, o campo não vai.
+  // URL do Web App do Google Apps Script que grava na planilha de leads da SELVA
+  // (código em planilha/leads.gs). Vazio = não envia nada.
+  // Cada tentativa do teste vira uma linha, atualizada por evento:
+  //   "inicio" (digitou o e-mail), "resultado" (terminou) e "compra" (clicou para comprar).
+  // As competências para o Play seguem pelo link do /compra-trilha/, não por aqui.
   const LEAD_ENDPOINT = "";
-  const LEAD_HEADERS = {}; // autenticação do webhook (a confirmar com o Play)
-  const LEAD_ETAPA = "diagnostico-curto"; // valor de "etapa" (a confirmar com o Play)
 
   // UTMs da URL de entrada; ficam na sessão para sobreviver a um "refazer o teste"
   const UTM_KEYS = ["utm_source", "utm_campaign", "utm_medium", "utm_term", "utm_content"];
@@ -57,8 +54,14 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 
+  const novoId = () => (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2);
+
   const state = {
+    id: "",
     email: "",
+    compraEnviada: false,
     index: 0,
     answers: new Array(QUESTIONS.length).fill(null),
     committed: new Array(QUESTIONS.length).fill(null) // peso aplicado no radar ao avançar
@@ -445,11 +448,10 @@
     });
 
     $(".map-summary").innerHTML = textoMapa(results);
-    sendLead({
-      etapa: LEAD_ETAPA,
-      ...(competencias.length ? { competencias } : {}),
-      contato: { email: state.email },
-      utms
+    sendLead("resultado", {
+      pontuacao: score,
+      competencias: competencias.join(","),
+      respostas: results.map(r => `${r.q.cod}:${r.chosen}${r.ok ? "✓" : "✗"}`).join(" ")
     });
 
     $(".map").innerHTML = results.map(r => ({ ...r, nota: notaCard(r) })).map(({ q, ok, nota, chosen }) => `
@@ -489,6 +491,7 @@
   }
 
   function restart() {
+    novaTentativa();
     state.index = 0;
     state.answers.fill(null);
     state.committed.fill(null);
@@ -499,16 +502,32 @@
   // ---------- Lead (e-mail na home) ----------
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-  function sendLead(payload) {
-    if (!LEAD_ENDPOINT) return;
+  // text/plain + no-cors: o Apps Script não responde ao preflight de CORS,
+  // então o envio é "simples" e a resposta não é lida.
+  function sendLead(evento, extra = {}) {
+    if (!LEAD_ENDPOINT || !state.email) return;
+    const payload = {
+      evento, id: state.id, email: state.email, ...utms,
+      pagina: location.origin + location.pathname,
+      referrer: document.referrer || "",
+      ...extra
+    };
     try {
       fetch(LEAD_ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...LEAD_HEADERS },
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload),
         keepalive: true
       }).catch(() => {});
     } catch (e) { /* o diagnóstico segue mesmo se o envio falhar */ }
+  }
+
+  // Nova linha na planilha a cada tentativa (primeira vez e "refazer o teste")
+  function novaTentativa() {
+    state.id = novoId();
+    state.compraEnviada = false;
+    sendLead("inicio");
   }
 
   $(".start-form").addEventListener("submit", e => {
@@ -520,7 +539,7 @@
     input.setAttribute("aria-invalid", String(!ok));
     if (!ok) { input.focus(); return; }
     state.email = email;
-    // O envio acontece só no resultado, numa única requisição com e-mail + competências
+    novaTentativa();
     renderQuestion();
     show("quiz");
   });
@@ -533,6 +552,13 @@
 
   // ---------- Eventos ----------
   $$('[data-cta="full"]').forEach(a => { a.href = FULL_TEST_URL; });
+
+  // Clique em "Inscreva-se" / "Começar jornada": registra uma vez por tentativa
+  document.addEventListener("click", e => {
+    if (!e.target.closest('[data-cta="buy"]') || state.compraEnviada) return;
+    state.compraEnviada = true;
+    sendLead("compra");
+  });
 
   document.addEventListener("click", e => {
     const btn = e.target.closest("[data-action]");
