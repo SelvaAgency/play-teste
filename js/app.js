@@ -448,6 +448,11 @@
     });
 
     $(".map-summary").innerHTML = textoMapa(results);
+    track("diagnostico_resultado", {
+      pontuacao: score,
+      competencias: competencias.join(",") || "nenhuma",
+      qtd_competencias: competencias.length
+    });
     sendLead("resultado", {
       pontuacao: score,
       competencias: competencias.join(","),
@@ -523,11 +528,17 @@
     } catch (e) { /* o diagnóstico segue mesmo se o envio falhar */ }
   }
 
+  // Eventos do funil no GA4 (só números e códigos, nunca o e-mail)
+  function track(evento, params = {}) {
+    try { if (typeof window.gtag === "function") window.gtag("event", evento, params); } catch (e) {}
+  }
+
   // Nova linha na planilha a cada tentativa (primeira vez e "refazer o teste")
   function novaTentativa() {
     state.id = novoId();
     state.compraEnviada = false;
     sendLead("inicio");
+    track("diagnostico_inicio");
   }
 
   $(".start-form").addEventListener("submit", e => {
@@ -558,6 +569,7 @@
     if (!e.target.closest('[data-cta="buy"]') || state.compraEnviada) return;
     state.compraEnviada = true;
     sendLead("compra");
+    track("diagnostico_compra_clique");
   });
 
   document.addEventListener("click", e => {
