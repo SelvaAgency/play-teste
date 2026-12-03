@@ -528,6 +528,23 @@
     } catch (e) { /* o diagnóstico segue mesmo se o envio falhar */ }
   }
 
+  // Lead no n8n do Play: só o e-mail (e UTMs), quando a pessoa começa o teste.
+  // Mesmo proxy do formulário do /compra-trilha/. O diagnóstico está em outro
+  // subdomínio, então o envio vai como "simples" (no-cors, text/plain) para não
+  // depender de CORS no proxy; o corpo continua sendo o JSON.
+  const N8N_PROXY = "https://scaffoldplay.com.br/webhook-proxy.php";
+  function sendN8n(email) {
+    try {
+      fetch(N8N_PROXY, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ evento: "DIAGNOSTICO_INICIADO", contato: { email }, utms }),
+        keepalive: true
+      }).catch(err => console.error(err));
+    } catch (e) { /* o diagnóstico segue mesmo se o envio falhar */ }
+  }
+
   // Eventos do funil no GA4 (só números e códigos, nunca o e-mail)
   function track(evento, params = {}) {
     try { if (typeof window.gtag === "function") window.gtag("event", evento, params); } catch (e) {}
@@ -550,6 +567,7 @@
     input.setAttribute("aria-invalid", String(!ok));
     if (!ok) { input.focus(); return; }
     state.email = email;
+    sendN8n(email);
     novaTentativa();
     renderQuestion();
     show("quiz");
